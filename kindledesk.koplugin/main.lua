@@ -88,6 +88,64 @@ function KindleDesk:init()
     math.randomseed(os.time())
     self.state = LuaSettings:open(DataStorage:getSettingsDir() .. "/kindledesk_state.lua")
     self.ui.menu:registerToMainMenu(self)
+    -- show the home screen once per KOReader launch, when starting in the file browser
+    if not KindleDesk._launched and not self.ui.document and self.state:readSetting("home_on_start", true) then
+        KindleDesk._launched = true
+        UIManager:nextTick(function() self:showHome() end)
+    end
+    KindleDesk._launched = true
+end
+
+-- ---------- home screen ----------
+function KindleDesk:showHome()
+    if self.home then return end
+    self.home = require("kdhome"):new{ desk = self }
+    UIManager:show(self.home)
+end
+
+function KindleDesk:openTodos()
+    local out = {}
+    for _, t in ipairs(self:items("todos")) do
+        if not t.deleted and not t.done then table.insert(out, t) end
+    end
+    return out
+end
+
+function KindleDesk:counts()
+    local notes = 0
+    for _, n in ipairs(self:items("notes")) do
+        if not n.deleted then notes = notes + 1 end
+    end
+    local files = 0
+    for _ in pairs(self.state:readSetting("files", {})) do files = files + 1 end
+    return { open = #self:openTodos(), notes = notes, files = files }
+end
+
+function KindleDesk:lastBookTitle()
+    local f = G_reader_settings:readSetting("lastfile")
+    if not f or lfs.attributes(f, "mode") ~= "file" then return end
+    return (f:match("([^/]+)$") or f):gsub("%.[^.]+$", ""):gsub("_B0%w+$", "")
+end
+
+function KindleDesk:openReader(home)
+    local f = G_reader_settings:readSetting("lastfile")
+    if home then home:onClose() end
+    if self.ui.document then return end -- a book is already open underneath
+    if f and lfs.attributes(f, "mode") == "file" then
+        require("apps/reader/readerui"):showReader(f)
+    end
+end
+
+function KindleDesk:openFiles(home)
+    if home then home:onClose() end
+    local FileManager = require("apps/filemanager/filemanager")
+    if lfs.attributes(FILES_DIR, "mode") ~= "directory" then lfs.mkdir(FILES_DIR) end
+    if FileManager.instance then
+        FileManager.instance.file_chooser:changeToPath(FILES_DIR)
+    else
+        if self.ui.document then self.ui:onClose() end
+        FileManager:showFiles(FILES_DIR)
+    end
 end
 
 function KindleDesk:loadConfig()
@@ -241,13 +299,14 @@ function KindleDesk:sync(quiet)
     end
 end
 
-function KindleDesk:syncNow()
+function KindleDesk:syncNow(after)
     NetworkMgr:runWhenOnline(function()
         local msg = InfoMessage:new{ text = _("Syncing…") }
         UIManager:show(msg)
         UIManager:forceRePaint()
-        self:sync(false)
         UIManager:close(msg)
+        self:sync(false)
+        if after then after() end
     end)
 end
 
@@ -442,6 +501,7 @@ end
 function KindleDesk:refreshViews()
     if self.todo_menu then self.todo_menu:switchItemTable(nil, self:todoItems(), -1) end
     if self.note_menu then self.note_menu:switchItemTable(nil, self:noteItems(), -1) end
+    if self.home then self.home:refresh() end
 end
 
 function KindleDesk:addToMainMenu(menu_items)
@@ -449,6 +509,16 @@ function KindleDesk:addToMainMenu(menu_items)
         text = _("Kindle Desk"),
         sorting_hint = "tools",
         sub_item_table = {
+            { text = _("Home screen"), callback = function() self:showHome() end },
+            {
+                text = _("Open home screen when KOReader starts"),
+                checked_func = function() return self.state:readSetting("home_on_start", true) end,
+                callback = function()
+                    self.state:saveSetting("home_on_start", not self.state:readSetting("home_on_start", true))
+                    self.state:flush()
+                end,
+                separator = true,
+            },
             { text = _("To-do list"), callback = function() self:showTodos() end },
             { text = _("Sticky notes"), callback = function() self:showNotes() end },
             { text = _("Sync now (files, to-dos, notes)"), callback = function() self:syncNow() end },
