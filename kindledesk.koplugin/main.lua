@@ -35,7 +35,7 @@ local CONFIG_PATHS = { "/mnt/us/kindledesk.json", DataStorage:getSettingsDir() .
 local function toList(x)
     local out = {}
     if type(x) == "table" then
-        for _, v in pairs(x) do
+        for _i, v in pairs(x) do
             if type(v) == "table" and v.id then table.insert(out, v) end
         end
     end
@@ -50,13 +50,13 @@ end
 
 local function merge(local_items, remote_items)
     local by_id = {}
-    for _, it in ipairs(toList(remote_items)) do by_id[it.id] = it end
-    for _, it in ipairs(toList(local_items)) do
+    for _i, it in ipairs(toList(remote_items)) do by_id[it.id] = it end
+    for _i, it in ipairs(toList(local_items)) do
         local r = by_id[it.id]
         by_id[it.id] = r and newer(it, r) or it
     end
     local out = {}
-    for _, v in pairs(by_id) do table.insert(out, v) end
+    for _i, v in pairs(by_id) do table.insert(out, v) end
     table.sort(out, function(a, b) return (a.created or 0) < (b.created or 0) end)
     return out
 end
@@ -65,9 +65,9 @@ end
 local function sameAs(merged, remote_items)
     local r = {}
     local n = 0
-    for _, it in ipairs(toList(remote_items)) do r[it.id] = it; n = n + 1 end
+    for _i, it in ipairs(toList(remote_items)) do r[it.id] = it; n = n + 1 end
     if n ~= #merged then return false end
-    for _, it in ipairs(merged) do
+    for _i, it in ipairs(merged) do
         local o = r[it.id]
         if not o or o.rev ~= it.rev or o.updated ~= it.updated then return false end
     end
@@ -112,7 +112,7 @@ end
 function KindleDesk:bindHomeGesture()
     local g = self.ui.gestures
     if self.state:readSetting("gesture_set") or not (g and g.data) then return end
-    for _, mode in ipairs({ "gesture_reader", "gesture_fm" }) do
+    for _i, mode in ipairs({ "gesture_reader", "gesture_fm" }) do
         g.data[mode] = g.data[mode] or {}
         g.data[mode].tap_top_left_corner = { kindledesk_home = true }
     end
@@ -145,7 +145,7 @@ end
 
 function KindleDesk:openTodos()
     local out = {}
-    for _, t in ipairs(self:items("todos")) do
+    for _i, t in ipairs(self:items("todos")) do
         if not t.deleted and not t.done then table.insert(out, t) end
     end
     return out
@@ -153,11 +153,11 @@ end
 
 function KindleDesk:counts()
     local notes = 0
-    for _, n in ipairs(self:items("notes")) do
+    for _i, n in ipairs(self:items("notes")) do
         if not n.deleted then notes = notes + 1 end
     end
     local files = 0
-    for _ in pairs(self.state:readSetting("files", {})) do files = files + 1 end
+    for _i in pairs(self.state:readSetting("files", {})) do files = files + 1 end
     return { open = #self:openTodos(), notes = notes, files = files }
 end
 
@@ -190,7 +190,7 @@ function KindleDesk:openFiles(home)
 end
 
 function KindleDesk:loadConfig()
-    for _, p in ipairs(CONFIG_PATHS) do
+    for _i, p in ipairs(CONFIG_PATHS) do
         local f = io.open(p, "r")
         if f then
             local ok, cfg = pcall(JSON.decode, f:read("*a"))
@@ -257,7 +257,7 @@ function KindleDesk:getJSON(path)
 end
 
 function KindleDesk:syncKind(kind)
-    for _ = 1, 4 do
+    for _i = 1, 4 do
         local remote, sha = self:getJSON(kind .. ".json")
         local merged = merge(self:items(kind), remote)
         self:setItems(kind, merged)
@@ -275,7 +275,7 @@ function KindleDesk:syncFiles()
     local code, body = self:api("GET", "files")
     local remote = {}
     if code == 200 then
-        for _, f in ipairs(JSON.decode(body)) do
+        for _i, f in ipairs(JSON.decode(body)) do
             if f.type == "file" and f.name ~= ".keep" then remote[f.name] = f.sha end
         end
     elseif code ~= 404 then -- 404 = no files folder; anything else is an error, so delete nothing
@@ -376,7 +376,7 @@ end
 
 function KindleDesk:edit(kind, id, patch)
     local list = self:items(kind)
-    for _, it in ipairs(list) do
+    for _i, it in ipairs(list) do
         if it.id == id then
             for k, v in pairs(patch) do it[k] = v end
             it.rev = (it.rev or 0) + 1
@@ -437,11 +437,11 @@ function KindleDesk:todoItems()
         end)
     end } }
     local open, done = {}, {}
-    for _, t in ipairs(self:items("todos")) do
+    for _i, t in ipairs(self:items("todos")) do
         if not t.deleted then table.insert(t.done and done or open, t) end
     end
-    for _, group in ipairs({ open, done }) do
-        for _, t in ipairs(group) do
+    for _i, group in ipairs({ open, done }) do
+        for _i, t in ipairs(group) do
             table.insert(out, {
                 text = (t.done and "☑  " or "☐  ") .. (t.text or ""),
                 dim = t.done or nil,
@@ -484,7 +484,7 @@ function KindleDesk:showTodos()
                         text = _("Remove all ticked tasks?"),
                         ok_text = _("Clear"),
                         ok_callback = function()
-                            for _, t in ipairs(self:items("todos")) do
+                            for _i, t in ipairs(self:items("todos")) do
                                 if t.done and not t.deleted then self:edit("todos", t.id, { deleted = true }) end
                             end
                         end,
@@ -508,7 +508,7 @@ function KindleDesk:noteItems()
             if v:match("%S") then self:add("notes", { text = v, color = "#fff3a8" }) end
         end, true)
     end } }
-    for _, n in ipairs(self:items("notes")) do
+    for _i, n in ipairs(self:items("notes")) do
         if not n.deleted then
             local first = (n.text or ""):match("[^\n]*"):sub(1, 120)
             table.insert(out, {
