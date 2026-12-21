@@ -3,7 +3,7 @@ Kindle Desk: to-dos, sticky notes and file push, synced through a private GitHub
 that the dashboard at someshthakur.tech/kindle also edits.
 
 Config: kindledesk.json ({token, owner, repo}) at the Kindle drive root or in koreader/settings.
-Merge rules match web/merge.js: per item, higher rev wins, then newer `updated`; deletes are tombstones.
+Merge rules match docs/merge.js: per item, higher rev wins, then newer `updated`; deletes are tombstones.
 --]]
 
 local ButtonDialog = require("ui/widget/buttondialog")
@@ -29,7 +29,7 @@ local _ = require("gettext")
 local FILES_DIR = "/mnt/us/documents/KindleDesk"
 local CONFIG_PATHS = { "/mnt/us/kindledesk.json", DataStorage:getSettingsDir() .. "/kindledesk.json" }
 
--- ---------- merge (keep in step with web/merge.js) ----------
+-- ---------- merge (keep in step with docs/merge.js) ----------
 local function toList(x)
     local out = {}
     if type(x) == "table" then
