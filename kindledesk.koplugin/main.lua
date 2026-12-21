@@ -9,6 +9,7 @@ Merge rules match docs/merge.js: per item, higher rev wins, then newer `updated`
 local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
+local Dispatcher = require("dispatcher")
 local InfoMessage = require("ui/widget/infomessage")
 local InputDialog = require("ui/widget/inputdialog")
 local JSON = require("json")
@@ -27,6 +28,7 @@ local socketutil = require("socketutil")
 local _ = require("gettext")
 
 local FILES_DIR = "/mnt/us/documents/KindleDesk"
+local LOCK_DIR = "/mnt/us/lockscreen"
 local CONFIG_PATHS = { "/mnt/us/kindledesk.json", DataStorage:getSettingsDir() .. "/kindledesk.json" }
 
 -- ---------- merge (keep in step with docs/merge.js) ----------
@@ -88,12 +90,50 @@ function KindleDesk:init()
     math.randomseed(os.time())
     self.state = LuaSettings:open(DataStorage:getSettingsDir() .. "/kindledesk_state.lua")
     self.ui.menu:registerToMainMenu(self)
-    -- show the home screen once per KOReader launch, when starting in the file browser
-    if not KindleDesk._launched and not self.ui.document and self.state:readSetting("home_on_start", true) then
-        KindleDesk._launched = true
-        UIManager:nextTick(function() self:showHome() end)
+    Dispatcher:registerAction("kindledesk_home", { category = "none", event = "KindleDeskHome", title = _("Kindle Desk home screen"), general = true })
+    UIManager:nextTick(function()
+        self:applyLockscreen()
+        self:bindHomeGesture()
+        -- the file browser opens at start-up and whenever a book is closed: land on home instead
+        if KindleDesk._skip_home_once then
+            KindleDesk._skip_home_once = nil
+        elseif not self.ui.document and self.state:readSetting("home_on_start", true) then
+            self:showHome()
+        end
+    end)
+end
+
+function KindleDesk:onKindleDeskHome()
+    self:showHome()
+    return true
+end
+
+-- one-time: tap the top-left corner (in a book or the file browser) to open home
+function KindleDesk:bindHomeGesture()
+    local g = self.ui.gestures
+    if self.state:readSetting("gesture_set") or not (g and g.data) then return end
+    for _, mode in ipairs({ "gesture_reader", "gesture_fm" }) do
+        g.data[mode] = g.data[mode] or {}
+        g.data[mode].tap_top_left_corner = { kindledesk_home = true }
     end
-    KindleDesk._launched = true
+    g.updated = true
+    g:onFlushSettings()
+    self.state:saveSetting("gesture_set", true)
+    self.state:flush()
+end
+
+-- images dropped in <Kindle drive>/lockscreen become the sleep screen (random pick if several)
+function KindleDesk:applyLockscreen()
+    if lfs.attributes(LOCK_DIR, "mode") ~= "directory" then return end
+    local has_image = false
+    for f in lfs.dir(LOCK_DIR) do
+        if f:lower():match("%.png$") or f:lower():match("%.jpe?g$") then has_image = true break end
+    end
+    if not has_image then return end
+    G_reader_settings:saveSetting("screensaver_type", "random_image")
+    G_reader_settings:saveSetting("screensaver_dir", LOCK_DIR)
+    G_reader_settings:makeFalse("screensaver_show_message")
+    G_reader_settings:makeTrue("screensaver_rotate_auto_for_best_fit")
 end
 
 -- ---------- home screen ----------
@@ -143,6 +183,7 @@ function KindleDesk:openFiles(home)
     if FileManager.instance then
         FileManager.instance.file_chooser:changeToPath(FILES_DIR)
     else
+        KindleDesk._skip_home_once = true -- we asked for the folder, not home
         if self.ui.document then self.ui:onClose() end
         FileManager:showFiles(FILES_DIR)
     end

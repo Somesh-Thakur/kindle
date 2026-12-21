@@ -64,6 +64,25 @@ function Tile:onTapTile()
     return true
 end
 
+-- a tappable line of text (Up next tasks)
+local Row = InputContainer:extend{ w = 0, child = nil, callback = nil }
+
+function Row:init()
+    local size = self.child:getSize()
+    self.dimen = Geom:new{ x = 0, y = 0, w = self.w, h = size.h + Screen:scaleBySize(16) }
+    self.ges_events = { TapRow = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+    self[1] = FrameContainer:new{
+        bordersize = 0, margin = 0, padding = 0,
+        padding_top = Screen:scaleBySize(8), padding_bottom = Screen:scaleBySize(8),
+        HorizontalGroup:new{ self.child, HorizontalSpan:new{ width = self.w - size.w } },
+    }
+end
+
+function Row:onTapRow()
+    if self.callback then self.callback() end
+    return true
+end
+
 local Home = InputContainer:extend{
     desk = nil,
     covers_fullscreen = true,
@@ -132,14 +151,16 @@ function Home:build()
 
     -- up next
     local upnext = VerticalGroup:new{ align = "left",
-        TextWidget:new{ text = _("UP NEXT"), face = Font:getFace("cfont", 16), bold = true, fgcolor = Blitbuffer.COLOR_DARK_GRAY },
-        VerticalSpan:new{ width = Screen:scaleBySize(6) },
+        Row:new{ w = inner, callback = function() desk:showTodos() end,
+            child = TextWidget:new{ text = _("UP NEXT  ›  tap a task to tick it"), face = Font:getFace("cfont", 16), bold = true, fgcolor = Blitbuffer.COLOR_DARK_GRAY } },
     }
     local shown = 0
     for _i, t in ipairs(desk:openTodos()) do
         if shown == 4 then break end
-        table.insert(upnext, TextWidget:new{ text = "☐  " .. t.text, face = Font:getFace("cfont", 22), max_width = inner })
-        table.insert(upnext, VerticalSpan:new{ width = Screen:scaleBySize(4) })
+        table.insert(upnext, Row:new{ w = inner,
+            child = TextWidget:new{ text = "☐  " .. t.text, face = Font:getFace("cfont", 22), max_width = inner },
+            callback = function() desk:edit("todos", t.id, { done = true }) end,
+        })
         shown = shown + 1
     end
     if shown == 0 then
